@@ -21,6 +21,13 @@ button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 .pin{background:#2563eb;color:#fff;border:2px solid #fff;border-radius:50%;font:bold 11px/18px system-ui;text-align:center;width:22px!important;height:22px!important;line-height:18px}
 .ar{font:14px/16px system-ui;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}
 .no{background:linear-gradient(#fff,#fff) center/8px 3px no-repeat #d00;border-radius:50%;border:1px solid #fff}
+@media(max-width:800px){
+body{display:flex;flex-direction:column;height:auto}
+#map{order:-1;position:sticky;top:0;z-index:1000;height:48vh;height:48dvh;min-height:220px;flex:none;border-bottom:2px solid var(--bd)}
+#p{max-height:none;overflow:visible;border:0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+textarea,select,input{font-size:16px}button{min-height:42px}.r{flex-wrap:wrap}
+.i{flex-wrap:wrap;padding:6px;cursor:pointer}.i span{flex:1 1 calc(100% - 40px);white-space:normal}.i button{flex:1;min-height:38px}}
+@media(max-height:500px) and (orientation:landscape){body{display:grid;grid-template-columns:45% 1fr;height:100%}#map{order:0;position:static;height:100vh;height:100dvh}#p{max-height:100vh;max-height:100dvh;overflow:auto}}
 </style></head><body>
 <div id="p">
 <h1>🗺️ Optimizador de rutas</h1>
