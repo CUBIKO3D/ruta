@@ -42,9 +42,11 @@ button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const MODES={car:'routed-car',moto:'routed-car',foot:'routed-foot'};
-async function osrm(path,tries=3){const m=$('mode').value,u=['https://routing.openstreetmap.de/'+MODES[m]];if(m!=='foot')u.push('https://router.project-osrm.org');
-let err;for(const b of u)for(let k=0;k<tries;k++){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);let j;try{j=await(await fetch(b+path,{signal:c.signal})).json()}finally{clearTimeout(t)}
-if(j.code==='Ok')return j;err=new Error(j.code+(j.message?': '+j.message:''));if(['NoRoute','NoSegment','TooBig','InvalidQuery','InvalidValue'].includes(j.code))break}catch(e){err=e.name==='AbortError'?new Error('el servidor no responde'):e}if(k<tries-1)await sleep(600*(k+1))}throw err}
+let turno=Promise.resolve();const hechos=new Map();
+const esperaTurno=()=>turno=turno.then(()=>new Promise(r=>setTimeout(r,1100)));
+async function osrm(path,tries=3){const clave=$('mode').value+path;if(hechos.has(clave))return hechos.get(clave);const m=$('mode').value,u=['https://routing.openstreetmap.de/'+MODES[m]];if(m!=='foot')u.push('https://router.project-osrm.org');
+let err;for(const b of u)for(let k=0;k<tries;k++){try{await esperaTurno();const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);let j;try{j=await(await fetch(b+path,{signal:c.signal})).json()}finally{clearTimeout(t)}
+if(j.code==='Ok'){hechos.set(clave,j);return j}err=new Error(j.code+(j.message?': '+j.message:''));if(['NoRoute','NoSegment','TooBig','InvalidQuery','InvalidValue'].includes(j.code))break}catch(e){err=e.name==='AbortError'?new Error('el servidor no responde'):e}if(k<tries-1)await sleep(600*(k+1))}throw err}
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Error: '+e.message});
 addEventListener('unhandledrejection',e=>{const m=document.getElementById('msg');if(m)m.textContent='Error: '+(e.reason&&e.reason.message||e.reason)});
 let selId=null,P=[],id=0,D=0,mk=[],lines=[],tm;
@@ -181,9 +183,10 @@ map.on('moveend overlayadd',()=>{clearTimeout(dt);dt=setTimeout(loadDirs,700)});
 const rutas=[],flechas=L.layerGroup().addTo(map);
 function paintRoute(){flechas.clearLayers();rutas.forEach(([ll,c])=>arrows(ll,70,c,l=>flechas.addLayer(l)))}
 map.on('moveend',paintRoute);map.on('zoomend',paintDirs);
-let rid=0;
-async function road(){const my=++rid;lines.forEach(l=>l.remove());lines=[];rutas.length=0;flechas.clearLayers();
+let rid=0,rt,reintentos=0;
+async function road(){const my=++rid;clearTimeout(rt);lines.forEach(l=>l.remove());lines=[];rutas.length=0;flechas.clearLayers();
 if(P.length<2){$('k2').textContent=$('h').textContent='–';return}
+$('msg').textContent='Dibujando la ruta…';
 $('k2').textContent=$('h').textContent='…';
 let km=0,sec=0,i=0,bad=0,why='';const col=({car:'#2563eb',moto:'#9333ea',foot:'#16a34a'})[$('mode').value];
 const far=new Set(),failed=[];
@@ -191,17 +194,18 @@ const draw=(j,c,first)=>{const o=j.routes[0],ll=o.geometry.coordinates.map(x=>[x
 lines.push(L.polyline(ll,{color:col,weight:5,opacity:.8}).addTo(map));
 rutas.push([ll,col]);paintRoute();
 j.waypoints.forEach((w,k)=>{if(w.distance>8)lines.push(L.polyline([[c[k].lat,c[k].lng],[w.location[1],w.location[0]]],{color:'#555',weight:2,dashArray:'2 5'}).addTo(map));if(w.distance>40)far.add(first+k+1)})};
-const ask=c=>osrm('/route/v1/driving/'+co(c)+'?overview=full&geometries=geojson&continue_straight=true');
+const ask=c=>osrm('/route/v1/driving/'+co(c)+'?overview=full&geometries=geojson');
 while(i<P.length-1){const c=P.slice(i,i+25);
 try{const j=await ask(c);if(my!==rid)return;draw(j,c,i)}
-catch(e){for(let k=0;k<c.length-1;k++){if(my!==rid)return;await sleep(1100);const d=c.slice(k,k+2);
+catch(e){for(let k=0;k<c.length-1;k++){if(my!==rid)return;const d=c.slice(k,k+2);
 try{const j=await ask(d);if(my!==rid)return;draw(j,d,i+k)}catch(x){bad++;why=x.message;failed.push((i+k+1)+'→'+(i+k+2))}}}
 i+=24}
 if(my!==rid)return;
 $('k2').textContent=km.toFixed(1)+(bad?'+':'');$('h').textContent=Math.floor(sec/3600)+' h '+Math.round(sec%3600/60)+' min'+(bad?'+':'');
-const av=[];if(bad)av.push('Sin calcular (no se dibujan ni se suman): '+failed.join(', ')+' ('+why+'). Mueve cualquier punto para reintentar.');
+const av=[];if(bad)av.push('Sin calcular (no se dibujan ni se suman): '+failed.join(', ')+' ('+why+'). ');
 if(far.size)av.push('Puntos a más de 40 m de una calle transitable (revisa su posición): '+[...far].join(', ')+'.');
-if(av.length)$('msg').textContent=av.join(' ')}
+if(bad&&reintentos<3){reintentos++;av.unshift('Reintentando en 8 segundos…');rt=setTimeout(road,8000)}else reintentos=0;
+$('msg').textContent=av.join(' ')||'Ruta dibujada.'}
 try{$('mode').value=localStorage.getItem('mode')||'car'}catch(e){}
 sel();upd(1);
 </script></body></html>
