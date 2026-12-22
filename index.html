@@ -42,11 +42,11 @@ button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const MODES={car:'routed-car',moto:'routed-car',foot:'routed-foot'};
-let turno=Promise.resolve();const hechos=new Map();
+let turno=Promise.resolve();
 const esperaTurno=()=>turno=turno.then(()=>new Promise(r=>setTimeout(r,1100)));
-async function osrm(path,tries=3){const clave=$('mode').value+path;if(hechos.has(clave))return hechos.get(clave);const m=$('mode').value,u=['https://routing.openstreetmap.de/'+MODES[m]];if(m!=='foot')u.push('https://router.project-osrm.org');
-let err;for(const b of u)for(let k=0;k<tries;k++){try{await esperaTurno();const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);let j;try{j=await(await fetch(b+path,{signal:c.signal})).json()}finally{clearTimeout(t)}
-if(j.code==='Ok'){hechos.set(clave,j);return j}err=new Error(j.code+(j.message?': '+j.message:''));if(['NoRoute','NoSegment','TooBig','InvalidQuery','InvalidValue'].includes(j.code))break}catch(e){err=e.name==='AbortError'?new Error('el servidor no responde'):e}if(k<tries-1)await sleep(600*(k+1))}throw err}
+async function osrm(path,tries=3){const m=$('mode').value,u=['https://routing.openstreetmap.de/'+MODES[m]];if(m!=='foot')u.push('https://router.project-osrm.org');
+let err;for(const b of u)for(let k=0;k<tries;k++){try{await esperaTurno();const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);let j;try{j=await(await fetch(b+path,{signal:c.signal,cache:'no-store'})).json()}finally{clearTimeout(t)}
+if(j.code==='Ok')return j;err=new Error(j.code+(j.message?': '+j.message:''));if(['NoRoute','NoSegment','TooBig','InvalidQuery','InvalidValue'].includes(j.code))break}catch(e){err=e.name==='AbortError'?new Error('el servidor no responde'):e}if(k<tries-1)await sleep(600*(k+1))}throw err}
 addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Error: '+e.message});
 addEventListener('unhandledrejection',e=>{const m=document.getElementById('msg');if(m)m.textContent='Error: '+(e.reason&&e.reason.message||e.reason)});
 let selId=null,P=[],id=0,D=0,mk=[],lines=[],tm;
@@ -184,7 +184,7 @@ const rutas=[],flechas=L.layerGroup().addTo(map);
 function paintRoute(){flechas.clearLayers();rutas.forEach(([ll,c])=>arrows(ll,70,c,l=>flechas.addLayer(l)))}
 map.on('moveend',paintRoute);map.on('zoomend',paintDirs);
 let rid=0,rt,reintentos=0;
-async function road(){const my=++rid;clearTimeout(rt);lines.forEach(l=>l.remove());lines=[];rutas.length=0;flechas.clearLayers();
+async function road(){const my=++rid;clearTimeout(rt);cache={};try{localStorage.removeItem('gc')}catch(e){}lines.forEach(l=>l.remove());lines=[];rutas.length=0;flechas.clearLayers();
 if(P.length<2){$('k2').textContent=$('h').textContent='–';return}
 $('msg').textContent='Dibujando la ruta…';
 $('k2').textContent=$('h').textContent='…';
