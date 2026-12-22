@@ -19,6 +19,8 @@ button.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
 .st{display:flex;gap:14px}.st b{font-size:20px;display:block}
 .pin.fs{background:#16a34a}.pin.fe{background:#dc2626}.i.fs{border-left:4px solid #16a34a}.i.fe{border-left:4px solid #dc2626}.i{cursor:pointer}.i.sel{border-color:#ea580c;background:#fff7ed;box-shadow:0 0 0 2px rgba(234,88,12,.3)}.pin.sel{background:#ea580c;box-shadow:0 0 0 5px rgba(234,88,12,.35)}
 .pin{background:#2563eb;color:#fff;border:2px solid #fff;border-radius:50%;font:bold 11px/18px system-ui;text-align:center;width:22px!important;height:22px!important;line-height:18px}
+.ar{font:14px/16px system-ui;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+.no{background:linear-gradient(#fff,#fff) center/8px 3px no-repeat #d00;border-radius:50%;border:1px solid #fff}
 </style></head><body>
 <div id="p">
 <h1>🗺️ Optimizador de rutas</h1>
@@ -53,7 +55,7 @@ const map=L.map('map').setView([37.24,-1.86],9);
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
 const osmFr=L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap contributors, HOT'});
 const topo=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap'});
-L.control.layers({'OpenStreetMap':osm,'OSM Humanitario':osmFr,'Topográfico':topo}).addTo(map);
+const layers=L.control.layers({'OpenStreetMap':osm,'OSM Humanitario':osmFr,'Topográfico':topo}).addTo(map);
 let tileErr=0;osm.on('tileerror',()=>{if(++tileErr===5){map.removeLayer(osm);osmFr.addTo(map)}});
 map.on('click',e=>{P.push({id:++id,name:'Punto '+id,lat:e.latlng.lat,lng:e.latlng.lng});sel();upd()});
 const hv=(a,b)=>{const x=(b.lat-a.lat)*R,y=(b.lng-a.lng)*R,q=Math.sin(x/2)**2+Math.cos(a.lat*R)*Math.cos(b.lat*R)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(q))};
@@ -118,7 +120,14 @@ const sr=[],ds=[];for(let i=a0;i<a1;i++)sr.push(pos[i]);for(let i=b0;i<b1;i++)ds
 const j=await osrm('/table/v1/driving/'+co(idx.map(i=>P[i]))+'?annotations=duration&sources='+sr.join(';')+'&destinations='+ds.join(';'),1);
 j.durations.forEach((r,ri)=>r.forEach((v,ci)=>{M[a0+ri][b0+ci]=v}));if(bl.length>1)await sleep(250)}
 if(M.some(r=>r.some(v=>v==null)))throw new Error('hay puntos sin ruta');
-return M.map((r,i)=>r.map((v,j)=>(v+M[j][i])/2))}
+return M}
+function improve(p,M,last){const d=(a,b)=>a===undefined||b===undefined?0:M[a][b];let imp=true,it=0;
+while(imp&&it++<200){imp=false;
+for(let i=1;i<last;i++){let f=0,r=0;for(let j=i+1;j<=last;j++){f+=M[p[j-1]][p[j]];r+=M[p[j]][p[j-1]];
+if(d(p[i-1],p[j])+r+d(p[i],p[j+1])-d(p[i-1],p[i])-f-d(p[j],p[j+1])<-1e-6){p.splice(i,j-i+1,...p.slice(i,j+1).reverse());imp=true;break}}}
+for(let len=1;len<=3;len++)for(let i=1;i+len-1<=last;i++){const a=p[i-1],x=p[i],y=p[i+len-1],z=p[i+len],gain=d(a,x)+d(y,z)-d(a,z);
+for(let k=0;k<=last;k++){if(k>=i-1&&k<i+len)continue;
+if(d(p[k],x)+d(y,p[k+1])-d(p[k],p[k+1])-gain<-1e-6){const seg=p.splice(i,len);p.splice(k<i?k+1:k-len+1,0,...seg);imp=true;break}}}}}
 let opting=false;
 async function opt(){if(opting)return;if(P.length<3){$('msg').textContent='Añade al menos 3 puntos.';return}
 opting=true;const bt=$('bo');bt.disabled=true;bt.textContent='⏳ Calculando…';$('msg').textContent='Calculando…';
@@ -133,9 +142,7 @@ if(si<0){$('msg').textContent='Elige un punto de salida.';return}
 if(si===ei){$('msg').textContent='La salida y la llegada deben ser distintas.';return}
 const left=new Set(P.map((_,i)=>i));left.delete(si);if(ei>=0)left.delete(ei);
 let path=[si],c=si;while(left.size){let b=-1,bd=1e18;left.forEach(j=>{if(M[c][j]<bd){bd=M[c][j];b=j}});path.push(b);left.delete(b);c=b}
-if(ei>=0)path.push(ei);const L2=path.length,last=ei>=0?L2-2:L2-1;let imp=true,it=0;
-while(imp&&it++<200){imp=false;for(let i=1;i<=last-1;i++)for(let j=i+1;j<=last;j++){const a=path[i-1],b=path[i],c2=path[j],d=j+1<L2?path[j+1]:-1;
-const dl=M[a][c2]+(d>=0?M[b][d]:0)-M[a][b]-(d>=0?M[c2][d]:0);if(dl<-1e-9){path.splice(i,j-i+1,...path.slice(i,j+1).reverse());imp=true}}}
+if(ei>=0)path.push(ei);const L2=path.length,last=ei>=0?L2-2:L2-1;improve(path,M,last);
 const old=P.slice();P=path.map(i=>old[i]);sel();upd()}
 function paint(){document.querySelectorAll('.i').forEach(d=>d.classList.toggle('sel',d.dataset.id==selId));mk.forEach(m=>{const on=m._pid==selId,e=m.getElement();if(e)e.classList.toggle('sel',on);m.setZIndexOffset(on?1000:0)})}
 function pick(i,pan){selId=i;paint();const p=P.find(x=>x.id==i);
@@ -148,7 +155,7 @@ if(v==$('s').value){$('msg').textContent='La llegada debe ser distinta de la sal
 const[x]=P.splice(i,1);P.push(x);$('e').value=x.id;sel();upd()}
 function mv(i,j){if(j<0||j>=P.length)return;const [x]=P.splice(i,1);P.splice(j,0,x);sel();upd()}
 function del(i){P.splice(i,1);sel();upd()}
-function upd(fit,skip){$('mm').textContent=$('mode').value==='moto'?'La moto usa la red de carreteras de coche (no hay perfil propio): trayecto y tiempo equivalentes al coche.':'';try{localStorage.setItem('pts',JSON.stringify({P,id}))}catch(e){}$('n').textContent=P.length;$('l').innerHTML='';
+function upd(fit,skip){$('mm').textContent=$('mode').value==='foot'?'A pie no se aplican sentidos únicos ni direcciones prohibidas.':$('mode').value==='moto'?'La moto usa la red de carreteras de coche (no hay perfil propio): trayecto y tiempo equivalentes al coche.':'';try{localStorage.setItem('pts',JSON.stringify({P,id}))}catch(e){}$('n').textContent=P.length;$('l').innerHTML='';
 P.forEach((p,i)=>{const d=document.createElement('div');d.className='i'+(p.id==$('s').value?' fs':'')+(p.id==$('e').value?' fe':'');d.dataset.id=p.id;d.draggable=true;d.onclick=e=>{if(e.target.tagName!=='BUTTON')pick(p.id,true)};
 d.innerHTML=`<b>${i+1}</b><span class="${p.approx?'a':''}" title="${p.approx?'Aproximado (solo calle)':''}">${p.approx?'~ ':''}${esc(p.name)}</span><button title="Salida" onclick="setS(${p.id})">S</button><button title="Llegada" onclick="setE(${p.id})">F</button><button onclick="mv(${i},${i-1})">↑</button><button onclick="mv(${i},${i+1})">↓</button><button onclick="del(${i})">✕</button>`;
 d.ondragstart=()=>D=i;d.ondragover=e=>{e.preventDefault();d.classList.add('o')};d.ondragleave=()=>d.classList.remove('o');d.ondrop=e=>{e.preventDefault();mv(D,i)};$('l').appendChild(d)});
@@ -156,20 +163,45 @@ mk.forEach(m=>m.remove());
 mk=P.map((p,i)=>{const m=L.marker([p.lat,p.lng],{title:p.name+(p.approx?' (aprox.)':''),icon:L.divIcon({className:'pin'+(p.id==$('s').value?' fs':'')+(p.id==$('e').value?' fe':''),html:i+1,iconSize:[22,22]})}).addTo(map);m._pid=p.id;m.on('click',()=>pick(p.id,false));return m});paint();
 if(fit&&P.length)map.fitBounds(L.latLngBounds(P.map(p=>[p.lat,p.lng])).pad(.1));
 clearTimeout(tm);if(!skip)tm=setTimeout(road,900)}
+function arrows(ll,gap,color,add){let acc=gap/2;for(let k=1;k<ll.length;k++){const a=map.latLngToLayerPoint(ll[k-1]),b=map.latLngToLayerPoint(ll[k]),len=a.distanceTo(b);
+while(acc<=len&&len){const t=acc/len,pt=L.point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);
+if(map.getBounds().pad(.3).contains(map.layerPointToLatLng(pt)))add(L.marker(map.layerPointToLatLng(pt),{interactive:false,keyboard:false,icon:L.divIcon({className:'ar',iconSize:[16,16],html:`<div style="color:${color};transform:rotate(${Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI}deg)">➤</div>`})}));acc+=gap}acc-=len}}
+const dirs=L.layerGroup().addTo(map);layers.addOverlay(dirs,'Sentidos y prohibidas (acercar)');
+let ways=[],dt,dq=0;
+function paintDirs(){dirs.clearLayers();if(map.getZoom()<16)return;const key=g=>g.lat+','+g.lon,starts=new Set(),list=ways.map(w=>({t:w.tags,g:w.tags.oneway==='-1'?w.geometry.slice().reverse():w.geometry}));
+list.forEach(w=>starts.add(key(w.g[0])));
+list.forEach(w=>{arrows(w.g.map(g=>[g.lat,g.lon]),90,'#111',l=>dirs.addLayer(l));const end=w.g[w.g.length-1];
+if(w.t.junction!=='roundabout'&&!starts.has(key(end)))dirs.addLayer(L.marker([end.lat,end.lon],{title:'Dirección prohibida: no entrar por aquí',icon:L.divIcon({className:'no',iconSize:[14,14]})}))})}
+async function loadDirs(){const my=++dq;if(!map.hasLayer(dirs)||map.getZoom()<16){ways=[];dirs.clearLayers();return}
+const b=map.getBounds(),box=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(),h='["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(_link)?$"]';
+const q=`[out:json][timeout:15];(way${h}["oneway"~"^(yes|1|-1)$"](${box});way${h}["junction"="roundabout"]["oneway"!="no"](${box}););out tags geom;`;
+try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q})});if(!r.ok)throw 0;const j=await r.json();if(my!==dq)return;ways=j.elements;paintDirs()}
+catch(e){if(my===dq)$('msg').textContent='No se han podido cargar los sentidos de las calles. Mueve el mapa para reintentar.'}}
+map.on('moveend overlayadd',()=>{clearTimeout(dt);dt=setTimeout(loadDirs,700)});
+const rutas=[],flechas=L.layerGroup().addTo(map);
+function paintRoute(){flechas.clearLayers();rutas.forEach(([ll,c])=>arrows(ll,70,c,l=>flechas.addLayer(l)))}
+map.on('moveend',paintRoute);map.on('zoomend',paintDirs);
 let rid=0;
-async function road(){const my=++rid;lines.forEach(l=>l.remove());lines=[];
+async function road(){const my=++rid;lines.forEach(l=>l.remove());lines=[];rutas.length=0;flechas.clearLayers();
 if(P.length<2){$('k2').textContent=$('h').textContent='–';return}
 $('k2').textContent=$('h').textContent='…';
 let km=0,sec=0,i=0,bad=0,why='';const col=({car:'#2563eb',moto:'#9333ea',foot:'#16a34a'})[$('mode').value];
-while(i<P.length-1){const c=P.slice(i,i+25);let o=null;
-try{o=(await osrm('/route/v1/driving/'+co(c)+'?overview=full&geometries=geojson')).routes[0]}catch(e){why=e.message}
-if(my!==rid)return;
-if(o){km+=o.distance/1000;sec+=o.duration;lines.push(L.polyline(o.geometry.coordinates.map(x=>[x[1],x[0]]),{color:col,weight:4,opacity:.85}).addTo(map))}
-else{bad++;lines.push(L.polyline(c.map(p=>[p.lat,p.lng]),{color:'#dc2626',weight:3,dashArray:'6 8'}).addTo(map))}
+const far=new Set(),failed=[];
+const draw=(j,c,first)=>{const o=j.routes[0],ll=o.geometry.coordinates.map(x=>[x[1],x[0]]);km+=o.distance/1000;sec+=o.duration;
+lines.push(L.polyline(ll,{color:col,weight:5,opacity:.8}).addTo(map));
+rutas.push([ll,col]);paintRoute();
+j.waypoints.forEach((w,k)=>{if(w.distance>8)lines.push(L.polyline([[c[k].lat,c[k].lng],[w.location[1],w.location[0]]],{color:'#555',weight:2,dashArray:'2 5'}).addTo(map));if(w.distance>40)far.add(first+k+1)})};
+const ask=c=>osrm('/route/v1/driving/'+co(c)+'?overview=full&geometries=geojson&continue_straight=true');
+while(i<P.length-1){const c=P.slice(i,i+25);
+try{const j=await ask(c);if(my!==rid)return;draw(j,c,i)}
+catch(e){for(let k=0;k<c.length-1;k++){if(my!==rid)return;await sleep(1100);const d=c.slice(k,k+2);
+try{const j=await ask(d);if(my!==rid)return;draw(j,d,i+k)}catch(x){bad++;why=x.message;failed.push((i+k+1)+'→'+(i+k+2))}}}
 i+=24}
 if(my!==rid)return;
 $('k2').textContent=km.toFixed(1)+(bad?'+':'');$('h').textContent=Math.floor(sec/3600)+' h '+Math.round(sec%3600/60)+' min'+(bad?'+':'');
-if(bad)$('msg').textContent='Ruta: '+bad+' tramo(s) sin calcular ('+why+'), dibujados en rojo discontinuo; km y tiempo no los incluyen.'}
+const av=[];if(bad)av.push('Sin calcular (no se dibujan ni se suman): '+failed.join(', ')+' ('+why+'). Mueve cualquier punto para reintentar.');
+if(far.size)av.push('Puntos a más de 40 m de una calle transitable (revisa su posición): '+[...far].join(', ')+'.');
+if(av.length)$('msg').textContent=av.join(' ')}
 try{$('mode').value=localStorage.getItem('mode')||'car'}catch(e){}
 sel();upd(1);
 </script></body></html>
